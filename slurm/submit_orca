@@ -1,5 +1,116 @@
 #!/usr/bin/env python3
 
+"""
+submit_orca — Submit ORCA calculations to Slurm through HPCForge.
+
+This utility reads a YAML job description, validates the configuration,
+applies optional command-line resource overrides, and delegates job
+generation and submission to HPCForge's `runslurm` utility.
+
+The ORCA software environment is configured using HPCForge's `config.sh`
+and Lmod module hierarchy. The requested ORCA module and its dependencies
+are loaded through `load_module_chain`.
+
+YAML job description
+--------------------
+Example:
+
+    name: tadf-opt
+    code: orca
+    version: "6.1.1"
+    input: tadf-opt.inp
+
+    resources:
+      ntasks: 8
+      memory: 32G
+      time: "24:00:00"
+
+Required fields:
+    code:
+        Application identifier. Must be "orca".
+    input:
+        ORCA input filename passed to the executable.
+    version:
+        Installed ORCA module version to load.
+
+Optional fields:
+    name:
+        Slurm job name. Defaults to "orca".
+    resources.ntasks:
+        Number of requested Slurm tasks. Defaults to 8.
+    resources.memory:
+        Requested memory. Defaults to "32G".
+    resources.time:
+        Walltime limit. Defaults to "01:00:00".
+
+Command-line usage
+------------------
+    submit_orca JOB.yaml [--dry-run]
+                        [--ntasks N]
+                        [--memory MEMORY]
+                        [--time WALLTIME]
+
+Options:
+    JOB.yaml
+        YAML file describing the ORCA calculation.
+
+    --dry-run
+        Pass --dry-run to runslurm to preview the generated Slurm script
+        without submitting the job.
+
+    --ntasks N
+        Override the number of tasks specified in the YAML file.
+
+    --memory MEMORY
+        Override the requested memory, for example 64G.
+
+    --time WALLTIME
+        Override the walltime, for example 48:00:00.
+
+Configuration precedence
+------------------------
+Built-in defaults are applied first, followed by values specified in the
+YAML file, and finally command-line resource overrides. Command-line
+overrides apply only to the current invocation and do not modify the YAML
+file.
+
+Execution workflow
+------------------
+1. Parse command-line arguments.
+2. Load and parse the YAML job description.
+3. Merge the job configuration with built-in defaults.
+4. Validate the application identifier and required fields.
+5. Apply command-line resource overrides.
+6. Construct the job description expected by runslurm.
+7. Pass the job description to runslurm as JSON on standard input.
+8. Return the submission utility's exit status.
+
+Exit status
+-----------
+    0
+        The runslurm subprocess completed successfully.
+
+    1
+        A configuration, YAML parsing, or file-not-found error occurred.
+
+    Nonzero
+        runslurm failed; its exit status is propagated.
+
+Notes
+-----
+- This wrapper supports ORCA only.
+- It does not modify the ORCA input file.
+- The ORCA process count and memory settings must be configured
+  consistently with the requested Slurm resources.
+- The working directory, Slurm directives, output filenames, and detailed
+  submission behavior are controlled by runslurm.
+- The ORCA version must be explicitly specified in the YAML file.
+
+HPCForge paths are resolved relative to this script's location.
+"""
+
+
+
 import argparse
 import json
 from pathlib import Path

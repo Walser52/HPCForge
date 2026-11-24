@@ -6,7 +6,7 @@
 # Load a hierarchical Lmod module and its prerequisites.
 #
 # Usage:
-#
+#     source /path/to/module-chain.sh
 #     load_module_chain <module>/<version>
 #
 # Example:

@@ -28,7 +28,7 @@ nav:
       - Module-only Builds: user-guide/module-only.md
       - Forcing Rebuilds: user-guide/forcing-rebuilds.md
       - Troubleshooting: user-guide/troubleshooting.md
-
+      - Submitting Jobs: user-guide/submitting-jobs.md
   - Packages:
       - FFTW: packages/fftw.md
       - OpenMPI: packages/openmpi.md
