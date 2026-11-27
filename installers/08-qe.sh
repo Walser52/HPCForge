@@ -69,6 +69,14 @@ fi
 
 NAME="qe"
 
+# Set the default version here.
+#
+# This can be overridden with:
+#
+#     ./08-qe.sh --version VERSION
+#
+QE_VERSION="7.4"
+
 VERSION="${VERSION_OVERRIDE:-$QE_VERSION}" #version to use
 
 if $LITE; then

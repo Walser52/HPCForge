@@ -58,17 +58,6 @@ HDF5_VERSION="1.14.6"
 
 
 ##############################################################################
-# Application versions
-#
-# These are retained for applications whose installers currently use the
-# common configuration. New installers should preferably define their own
-# application version locally.
-##############################################################################
-
-QE_VERSION="7.4"
-
-
-##############################################################################
 # GPU configuration
 ##############################################################################
 
@@ -508,8 +497,6 @@ select_toolchain() {
     LIBXC_ROOT="$TOOLCHAIN/libxc/$LIBXC_VERSION"
     HDF5_ROOT="$TOOLCHAIN/hdf5/$HDF5_VERSION"
     SCALAPACK_ROOT="$TOOLCHAIN/scalapack/$SCALAPACK_VERSION"
-
-    QE_ROOT="$TOOLCHAIN/qe/$QE_VERSION"
 }
 
 
