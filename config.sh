@@ -913,6 +913,30 @@ EOF
 
 
 ##############################################################################
+# Resolve module name, including an optional build variant
+#
+# Usage:
+#     MODULE_VARIANT=cpu
+#     resolve_module_name qe
+#
+# Returns:
+#     qe-cpu
+#
+##############################################################################
+
+resolve_module_name() {
+
+    local name="$1"
+    local variant="${MODULE_VARIANT:-}"
+
+    if [[ -n "$variant" ]]; then
+        printf '%s-%s' "$name" "$variant"
+    else
+        printf '%s' "$name"
+    fi
+}
+
+##############################################################################
 # Write an Lmod module file
 #
 # write_module LEVEL NAME VERSION ROOT [EXTRA] [DEPENDENCIES...]
@@ -925,6 +949,18 @@ EOF
 #   Version:    Version of code to install
 #   Root:       Path where installed
 #   Extras:     Dependencies   
+#
+#   Optional build-variant settings:
+#
+#     MODULE_VARIANT=cpu
+#     MODULE_VARIANT=gpu
+#
+#     MODULE_FAMILY=qe
+#
+#   When MODULE_VARIANT is specified:
+#     qe + cpu -> qe-cpu
+#     qe + gpu -> qe-gpu
+#
 # Usage:
 ##############################################################################
 
@@ -937,29 +973,65 @@ write_module() {
 
     shift 4
 
+    # Resolve the logical module name.
+    local module_name
+    module_name="$(resolve_module_name "$name")"
+
+    local variant="${MODULE_VARIANT:-}"
+    local family_name="${MODULE_FAMILY:-}"
+
+    # Validate variant.
+    if [[ -n "$variant" ]]; then
+
+        if [[ ! "$variant" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]]; then
+            echo "ERROR: Invalid MODULE_VARIANT: $variant" >&2
+            return 1
+        fi
+
+        # CPU/GPU variants of the same package belong to one family.
+        family_name="${family_name:-$name}"
+
+    fi
+
+    # Validate Lmod family name.
+    if [[ -n "$family_name" ]]; then
+
+        if [[ ! "$family_name" =~ ^[a-zA-Z][a-zA-Z0-9_]*$ ]]; then
+            echo "ERROR: Invalid MODULE_FAMILY: $family_name" >&2
+            return 1
+        fi
+
+    fi
+
+    # --------------------------------------------------------
+    # EXTRA AND DEPENDENCIES
+    # --------------------------------------------------------
 
     local extra=""
 
     if [[ $# -gt 0 ]]; then
-
         extra="$1"
         shift
-
     fi
 
-
     local dependencies=("$@")
+
+    # --------------------------------------------------------
+    # PATH MODE
+    # --------------------------------------------------------
 
     local path_mode="bin"
     local path_code=""
 
     if (( ${#dependencies[@]} > 0 )); then
+
         local last_dependency="${dependencies[-1]}"
 
         if [[ "$last_dependency" == "root_path" ]]; then
             path_mode="root"
             unset 'dependencies[-1]'
         fi
+
     fi
 
     # local dependencies=("$@")
@@ -983,28 +1055,39 @@ write_module() {
     else
         path_code='prepend_path("PATH", pathJoin(root, "bin"))'
     fi
-    #__________________________
+
+    # --------------------------------------------------------
+    # DEPENDENCY CODE
+    # --------------------------------------------------------
+
+    local dependency_code=""
+
+    for dep in "${dependencies[@]}"; do
+        dependency_code+="depends_on(\"$dep\")"$'\n'
+    done
+
+    # --------------------------------------------------------
+    # FAMILY CODE
+    # --------------------------------------------------------
+
+    local family_code=""
+
+    if [[ -n "$family_name" ]]; then
+        family_code="family(\"$family_name\")"
+    fi
+
+    # --------------------------------------------------------
+    # MODULE HIERARCHY
+    # --------------------------------------------------------
 
     local module_dir
     local hierarchy=""
-    local dependency_code=""
-
-
-
-    for dep in "${dependencies[@]}"; do
-
-        dependency_code+="depends_on(\"$dep\")"$'\n'
-
-    done
-
-
 
     case "$level" in
 
         core)
 
-            module_dir="$MODULES/Core/$name"
-
+            module_dir="$MODULES/Core/$module_name"
 
             hierarchy=$(cat <<EOF
 prepend_path("MODULEPATH",
@@ -1020,9 +1103,9 @@ EOF
 
         compiler)
 
-            module_dir="$MODULES/Compiler/$COMPILER/$COMPILER_VERSION/$name"
+            module_dir="$MODULES/Compiler/$COMPILER/$COMPILER_VERSION/$module_name"
 
-        if [[ "$extra" == *'family("mpi")'* ]]; then
+            if [[ "$extra" == *'family("mpi")'* ]]; then
 
                 hierarchy=$(cat <<EOF
 prepend_path("MODULEPATH",
@@ -1042,35 +1125,41 @@ EOF
 
         mpi)
 
-            module_dir="$MODULES/MPI/$COMPILER/$COMPILER_VERSION/$MPI/$MPI_VERSION/$name"
+            module_dir="$MODULES/MPI/$COMPILER/$COMPILER_VERSION/$MPI/$MPI_VERSION/$module_name"
 
             ;;
 
 
         *)
 
-            echo "Unknown module level: $level"
-            exit 1
+            echo "Unknown module level: $level" >&2
+            return 1
 
             ;;
 
     esac
 
+    # --------------------------------------------------------
+    # WRITE MODULEFILE
+    # --------------------------------------------------------
 
     mkdir -p "$module_dir"
-
 
     cat > "$module_dir/$version.lua" <<EOF
 
 help([[
-$name $version
+$name $version ${variant:+($variant build)}
 ]])
 
-whatis("$name $version")
+whatis("Name: $name")
+whatis("Version: $version")
+$(if [[ -n "$variant" ]]; then echo "whatis(\"Build: $variant\")"; fi)
 
 local root="$root"
 
 $hierarchy
+
+$family_code
 
 $dependency_code
 
@@ -1099,6 +1188,9 @@ if isDir(pathJoin(root, "share", "man")) then
 end
 
 EOF
+
+    echo "Module written: $module_name/$version"
+    echo "Modulefile: $module_dir/$version.lua"
 }
 
 
@@ -1211,8 +1303,12 @@ summary() {
 
     echo
     echo "Module:"
-    echo "    $MODULES/MPI/$COMPILER/$COMPILER_VERSION/$MPI/$MPI_VERSION/$NAME/$VERSION.lua"
+    local module_base_name="${MODULE_BASE_NAME:-$NAME}"
+    local module_name
+    module_name="$(resolve_module_name "$module_base_name")"
 
+    echo "    $MODULES/MPI/$COMPILER/$COMPILER_VERSION/$MPI/$MPI_VERSION/$module_name/$VERSION.lua"
+    
     echo
     echo "Executable:"
     # echo "    lmp"
